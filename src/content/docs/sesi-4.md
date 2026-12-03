@@ -746,7 +746,7 @@ const val DEFAULT_REPO_URL = "https://github.com/pavelc4/auriya"
 ```
 
 ### 5.3 Eksekusi Request & Parsing JSON di `fetchFromGitHub`
-Cari komentar `TODO: [Session 4]` di dalam fungsi `fetchFromGitHub(...)`, lalu lengkapi dengan kode berikut (hapus `emptyList()` placeholder di bawahnya) dan tambahkan fungsi helper `resolveApiUrl`:
+Cari komentar `TODO: [Session 4]` di dalam fungsi `fetchFromGitHub(...)`, tempel kode berikut di bawahnya (**hapus baris `emptyList()` di bagian paling bawah fungsi `fetchFromGitHub`**), lalu tambahkan fungsi helper `resolveApiUrl`:
 
 ```kotlin title="data/repository/ContributorRepository.kt"
 // TODO: [Session 4] Eksekusi REST API GitHub untuk mengambil daftar kontributor di bawah sini:
@@ -789,7 +789,7 @@ try {
         )
     }
 
-    result
+    return@withContext result
 } finally {
     connection.disconnect()
 }
@@ -839,34 +839,35 @@ import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 ```
 
-Lalu ganti placeholder `Box(...)` di dalam fungsi `NetworkImage` dengan `SubcomposeAsyncImage`:
+Lalu cari komentar `TODO` di dalam fungsi `NetworkImage`, **hapus seluruh blok `Box(...)` abu-abu di bawahnya** agar gambar tidak tertimpa kotak abu-abu, dan ganti dengan `SubcomposeAsyncImage`:
 
 ```kotlin title="ui/components/NetworkImage.kt"
-val context = LocalContext.current
+    // TODO: [Session 5] Pasang Coil SubcomposeAsyncImage setelah menambahkan dependensi coil-compose di bawah sini:
+    val context = LocalContext.current
 
-SubcomposeAsyncImage(
-    model = ImageRequest.Builder(context)
-        .data(url)
-        .crossfade(300)
-        .build(),
-    contentDescription = contentDescription,
-    contentScale = contentScale,
-    loading = {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-        )
-    },
-    error = {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-        )
-    },
-    modifier = modifier,
-)
+    SubcomposeAsyncImage(
+        model = ImageRequest.Builder(context)
+            .data(url)
+            .crossfade(300)
+            .build(),
+        contentDescription = contentDescription,
+        contentScale = contentScale,
+        loading = {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            )
+        },
+        error = {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            )
+        },
+        modifier = modifier,
+    )
 ```
 
 ---

@@ -80,6 +80,61 @@ flowchart LR
 
 ---
 
+## Langkah 0: Perbaikan Bug Sesi 4 (`ContributorRepository.kt` & `HomeScreen.kt`)
+
+Sebelum masuk ke fitur baru Sesi 5, kita bereskan dulu bug dari Sesi 4 yang membuat daftar kontributor tidak tampil di halaman Contributors:
+
+### 0.1 Perbaiki `ContributorRepository.kt`
+Buka berkas `app/src/main/kotlin/com/gdgoc/luminawalls/data/repository/ContributorRepository.kt`:
+
+1. Pastikan `DEFAULT_REPO_URL` mengarah ke repositori publik yang memiliki kontributor:
+   ```kotlin
+   // TODO: [Session 4] Masukkan URL repositori GitHub LuminaWalls kamu di bawah sini:
+   const val DEFAULT_REPO_URL = "https://github.com/pavelc4/auriya"
+   ```
+2. Gulir ke paling bawah fungsi `fetchFromGitHub(...)`. **Hapus baris `emptyList()`** yang masih tertinggal di bawah blok `finally { connection.disconnect() }` agar daftar `result` benar-benar dikembalikan ke UI:
+   ```kotlin
+               return@withContext result
+           } finally {
+               connection.disconnect()
+           }
+           // HAPUS baris `emptyList()` jika masih ada di sini!
+       }
+   ```
+
+### 0.2 Cek `HomeScreen.kt` (Jika Masih Ada Sisa `Row` Sesi 2)
+Buka `app/src/main/kotlin/com/gdgoc/luminawalls/ui/screens/home/HomeScreen.kt`. Jika di atas `LazyVerticalGrid` masih ada blok `Row` peninggalan Sesi 2 seperti di bawah ini, **hapus seluruh blok tersebut** agar tidak menumpuk di belakang grid:
+
+```kotlin
+// HAPUS blok sisa Sesi 2 ini jika masih ada di HomeScreen.kt:
+if (wallpapers.isNotEmpty()) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        wallpapers.take(2).forEach { wallpaper ->
+            WallpaperCard(
+                wallpaper = wallpaper,
+                onWallpaperClick = onWallpaperClick,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+// Sisakan LazyVerticalGrid saja di bawah sini:
+LazyVerticalGrid(
+    columns = GridCells.Fixed(2),
+    ...
+)
+```
+
+*(Catatan: masalah foto profil instruktur dan avatar kontributor yang masih tertutup kotak abu-abu pada `NetworkImage.kt` akan ikut langsung beres pada **Langkah 4** di bawah nanti.)*
+
+---
+
 ## Langkah 1: Pasang Dependensi OkHttp & Coil di `app/build.gradle.kts`
 
 Buka berkas `app/build.gradle.kts` dan cari komentar berikut di blok `dependencies`:
@@ -171,11 +226,11 @@ Cari komentar di dalam blok `init { ... }`:
 ```
 
 ### 3.4 Lengkapi `fetchWallpapersFromApi`
-Cari komentar `TODO` di dalam `fetchWallpapersFromApi`, lalu ganti `emptyList()` di bawahnya dengan kode berikut:
+Cari komentar `TODO` di dalam `fetchWallpapersFromApi`, lalu tempel kode berikut (disarankan hapus `emptyList()` di bawahnya):
 
 ```kotlin
         // TODO: [Session 5] Eksekusi HTTP request ke BASE_URL via OkHttp dan deserialisasi JSON array ke List<Wallpaper> di bawah sini:
-        try {
+        return@withContext try {
             val urlString = if (category.isNullOrBlank() || category == "all") {
                 "$BASE_URL/wallpapers"
             } else {
@@ -399,24 +454,22 @@ flowchart LR
     Net --> Save["Simpan ke Cache HP"] --> Show
 ```
 
-### 4.1 Tambahkan Import di Bagian Atas
-Tambahkan import Coil dan `WallpaperRepository` berikut di bagian atas berkas:
+### 4.1 Tambahkan Import Tambahan di Bagian Atas
+Tambahkan import baru berikut di bagian atas `NetworkImage.kt` (jika dari Sesi 4 sudah ada `LocalContext`, `SubcomposeAsyncImage`, dan `ImageRequest`, tidak perlu ditulis ulang; hapus jika ada baris import yang dobel):
 
 ```kotlin
 import android.graphics.drawable.BitmapDrawable
-import androidx.compose.ui.platform.LocalContext
 import coil.ImageLoader
-import coil.compose.SubcomposeAsyncImage
-import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.gdgoc.luminawalls.data.repository.WallpaperRepository
 ```
 
+*(Jika belum ada dari Sesi 4, pastikan tiga import Coil/Compose ini juga terpasang: `LocalContext`, `SubcomposeAsyncImage`, dan `ImageRequest`.)*
+
 ### 4.2 Lengkapi `ImageCacheManager`
-Tambahkan `getImageLoader` agar Coil memakai `WallpaperRepository.httpClient` (ikut terlindungi custom DNS), lalu lengkapi `loadImage` dengan `.allowHardware(false)` agar `Bitmap` bisa dibaca oleh `WallpaperManager`:
+1. Tepat di dalam `object ImageCacheManager {` (di atas `suspend fun loadImage`), tambahkan `customLoader` dan `getImageLoader` agar Coil memakai `WallpaperRepository.httpClient`:
 
 ```kotlin
-object ImageCacheManager {
     private var customLoader: ImageLoader? = null
 
     fun getImageLoader(context: Context): ImageLoader {
@@ -427,11 +480,14 @@ object ImageCacheManager {
                 .build().also { customLoader = it }
         }
     }
+```
 
-    suspend fun loadImage(context: Context, url: String): Bitmap? = withContext(Dispatchers.IO) {
+2. Cari komentar `TODO` di dalam `suspend fun loadImage(...)`, tempel kode berikut di bawahnya (lalu hapus baris `null` di paling bawah jika masih ada):
+
+```kotlin
         // TODO: [Session 5] Aktifkan pemuatan Bitmap menggunakan Coil di bawah sini:
         if (url.isBlank()) return@withContext null
-        try {
+        return@withContext try {
             val loader = getImageLoader(context)
             val request = ImageRequest.Builder(context)
                 .data(url)
@@ -446,12 +502,10 @@ object ImageCacheManager {
         } catch (_: Exception) {
             null
         }
-    }
-}
 ```
 
 ### 4.3 Pasang `SubcomposeAsyncImage` di `NetworkImage`
-Cari komentar `TODO: [Session 5]` di dalam fungsi `NetworkImage`, lalu pastikan isinya memakai `imageLoader` dari `ImageCacheManager` (ganti `Box` statis jika masih ada):
+Cari komentar `TODO` di dalam fungsi `NetworkImage(...)`. **Hapus seluruh isi lama di bawah komentar `TODO` tersebut**, lalu tempel kode berikut:
 
 ```kotlin
     // TODO: [Session 5] Pasang Coil SubcomposeAsyncImage setelah menambahkan dependensi coil-compose di bawah sini:
@@ -483,6 +537,18 @@ Cari komentar `TODO: [Session 5]` di dalam fungsi `NetworkImage`, lalu pastikan 
         modifier = modifier,
     )
 ```
+
+> **Penting (Sering Terlewat):** Scroll sampai **kurung tutup `}` paling bawah** fungsi `NetworkImage`. Jika di bawah `SubcomposeAsyncImage(...)` masih ada beberapa baris kosong lalu blok `Box` peninggalan Sesi 1/2 berikut, **hapus blok `Box` ini**:
+>
+> ```kotlin
+>     Box(
+>         modifier = modifier
+>             .fillMaxSize()
+>             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+>     )
+> ```
+>
+> Jika `Box` tersebut masih ada, gambar sebenarnya sudah ter-download tetapi **tertutup kotak abu-abu** (hanya judul dan bayangan bawah yang tampak).
 
 <details>
 <summary><strong>Opsi Cepat: Salin Seluruh Isi File NetworkImage.kt</strong></summary>
@@ -652,96 +718,127 @@ Saat pengguna memilih target di BottomSheet, nilai `flag` menentukan tujuan pema
 
 ---
 
-## Langkah 6: Aktifkan R8 & Buat Keystore untuk Signed Release APK
+## Langkah 6: Uji Coba Fitur Aplikasi di HP Fisik (Mode Debug)
 
-Secara bawaan, perintah `./gradlew assembleRelease` hanya menghasilkan berkas `app-release-unsigned.apk` yang **tidak bisa langsung di-install** di HP Android sebelum ditandatangani dengan **Keystore**. Di langkah ini kita mengaktifkan R8 sekaligus membuat Keystore.
+Sebelum masuk ke tahap build release (R8 dan Keystore), kita jalankan dan tes dulu aplikasinya secara penuh di HP untuk memastikan semua fitur dari Sesi 1 sampai Sesi 5 berjalan normal:
 
-### 6.1 Aktifkan R8 di `app/build.gradle.kts`
-Buka berkas `app/build.gradle.kts`, cari komentar berikut pada blok `buildTypes`:
+1. Sambungkan HP Android ke laptop dengan **USB Debugging** aktif, lalu klik tombol **Run 'app'** di Android Studio.
+2. **Cek Home Screen:** Pastikan katalog wallpaper online dari server Cloudflare Worker muncul dan gambar tampil mulus saat di-scroll.
+3. **Cek Tab Contributors:** Pastikan daftar kontributor GitHub serta foto profil instruktur dan kontributor sudah tampil (bug Sesi 4 sudah beres).
+4. **Cek Fitur Ganti Wallpaper:**
+   - Ketuk salah satu wallpaper untuk masuk ke `PreviewScreen`.
+   - Ketuk tombol **Terapkan Wallpaper**, lalu pilih **Layar Utama** atau **Layar Kunci**.
+   - Tunggu indikator loading selesai, lalu tekan tombol Home di HP kamu untuk memastikan wallpaper benar-benar berubah.
 
-```kotlin
-        // TODO: [Session 5] Aktifkan optimasi R8 pada mode Release saat belajar rilis produksi
+Kalau seluruh fitur di atas sudah jalan lancar di HP, sekarang kita bungkus aplikasi ini menjadi APK rilis yang jauh lebih ringan.
+
+---
+
+## Langkah 7: Aktifkan R8 & Buat Keystore untuk Signed Release APK
+
+Secara bawaan, `./gradlew assembleRelease` menghasilkan `app-release-unsigned.apk` yang **tidak bisa langsung di-install** di HP Android sebelum ditandatangani dengan **Keystore**. Di langkah ini kita membuat folder `keystore/` terlebih dahulu agar aman dari Git, lalu membuat key dan mengaktifkan R8.
+
+### 7.1 Buat Folder `keystore` (Otomatis Ter-ignore Git)
+Di file `.gitignore` proyek ini sudah terdaftar aturan `keystore/` dan `*.jks`, sehingga seluruh isi folder `keystore` otomatis diabaikan oleh Git dan aman saat `git push`. Buat foldernya dulu dengan salah satu cara berikut:
+
+- **Lewat Android Studio**: di panel **Project** sebelah kiri, klik kanan folder root proyek (`MobileDev`) -> **New** -> **Directory** -> ketik **`keystore`** -> tekan **Enter**.
+- **Lewat Terminal**: jalankan perintah `mkdir keystore` di root proyek `MobileDev`.
+
+### 7.2 Buat File `keystore/release.jks` Sekali Tempel di Terminal
+Buka tab **Terminal** di Android Studio (pastikan berada di folder root proyek `MobileDev`), lalu tempel satu baris perintah berikut dan tekan **Enter**:
+
+```bash
+keytool -genkeypair -v -keystore keystore/release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias luminawalls -storepass luminawalls123 -keypass luminawalls123 -dname "CN=LuminaWalls, OU=GDGoC, O=Widyatama, L=Bandung, ST=Jawa Barat, C=ID"
 ```
 
-Ubah `isMinifyEnabled` dan `isShrinkResources` menjadi `true`:
+Perintah ini langsung membuat berkas `keystore/release.jks` tanpa perlu mengisi banyak kolom dialog. Karena berada di dalam folder `keystore/`, file ini otomatis ter-ignore oleh Git dan tidak akan ikut ter-upload ke GitHub.
+
+*(Jika lebih suka membuat file `.jks` lewat dialog klik-klik di Android Studio daripada perintah Terminal di atas, cukup aktifkan `isMinifyEnabled = true` dan `isShrinkResources = true` pada `app/build.gradle.kts` di **Langkah 7.3**, lalu ikuti lipatan **Alternatif: Jika ingin membuat Keystore lewat menu GUI Android Studio** di bagian bawah.)*
+
+### 7.3 Aktifkan R8 & Pasang `signingConfigs` di `app/build.gradle.kts`
+Buka berkas `app/build.gradle.kts`. Tepat di atas blok `buildTypes {`, tambahkan blok `signingConfigs`, lalu aktifkan `isMinifyEnabled = true`, `isShrinkResources = true`, dan `signingConfig` di dalam `release`:
 
 ```kotlin
+    signingConfigs {
+        create("release") {
+            storeFile = rootProject.file("keystore/release.jks")
+            storePassword = "luminawalls123"
+            keyAlias = "luminawalls"
+            keyPassword = "luminawalls123"
+        }
+    }
+
+    buildTypes {
+        debug {
+            isMinifyEnabled = false
+        }
+
+        // TODO: [Session 5] Aktifkan optimasi R8 pada mode Release saat belajar rilis produksi
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfig = signingConfigs.getByName("release")
 
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
         }
+    }
 ```
 
-Klik **Sync Now** jika Android Studio memintanya.
+Klik **Sync Now** di pojok kanan atas jika Android Studio memintanya.
 
-### 6.2 Buat Keystore & Build Signed APK (Cara Android Studio — Paling Mudah)
-1. Di menu bar atas Android Studio, klik **Build** -> **Generate App Bundles or APKs** -> **Generate Signed Bundle / APK...** (atau **Generate Signed App Bundle / APK...**).
+### 7.4 Build APK Release & Bandingkan Ukurannya
+Jalankan perintah berikut di Terminal Android Studio:
+
+```bash
+./gradlew assembleRelease
+```
+
+*(Untuk pengguna Windows PowerShell/CMD yang memakai `./gradlew.bat`, jika `./gradlew` tidak jalan, gunakan `.\gradlew.bat assembleRelease`.)*
+
+Setelah proses build selesai:
+1. Buka berkas APK hasil build di `app/build/outputs/apk/release/app-release.apk`.
+2. Bandingkan ukuran `app-debug.apk` (puluhan MB) dengan `app-release.apk` (turun drastis menjadi sekitar beberapa MB saja berkat R8).
+3. Kirim dan install `app-release.apk` langsung ke HP Android kamu untuk memastikan aplikasi tetap berjalan normal.
+
+<details>
+<summary><strong>Alternatif: Jika ingin membuat Keystore lewat menu GUI Android Studio</strong></summary>
+
+Pastikan kamu sudah membuat folder `keystore` dari **Langkah 7.1** dan mengaktifkan `isMinifyEnabled = true` serta `isShrinkResources = true` di `app/build.gradle.kts` (tanpa perlu menambahkan `signingConfigs` jika ingin build lewat dialog ini).
+
+1. Di menu bar atas Android Studio, klik **Build** -> **Generate Signed App Bundle or APK...** *(klik ikon garis tiga `≡` di pojok kiri atas jika menu bar tersembunyi)*.
 2. Pilih **APK**, lalu klik **Next**.
-3. Di bagian *Key store path*, klik **Create new...** untuk membuat file Keystore baru:
-   - **Key store path**: Pilih folder penyimpanan di luar repo Git (misalnya `~/luminawalls-release.jks`), atau pastikan file `.jks` tidak ikut ter-commit ke GitHub.
-   - **Password** & **Confirm**: Buat password Keystore (minimal 6 karakter, catat baik-baik).
-   - **Alias**: Isi misalnya `luminawalls`, lalu isi **Password** key yang sama.
-   - **Validity (years)**: Biarkan `25`.
-   - **Certificate**: Isi minimal kolom **First and Last Name** (misal nama kamu) dan **Country Code** (`ID`).
-   - Klik **OK**.
-4. Pastikan **Remember passwords** boleh dicentang jika ingin praktis, lalu klik **Next**.
-5. Pilih Build Variant **`release`**, lalu klik **Create**.
-6. Setelah selesai, klik tautan **locate** di notifikasi pojok kanan bawah Android Studio untuk membuka folder `app/release/app-release.apk`.
+3. Pastikan **Module** terpilih `LuminaWalls.app`, lalu klik **Create new...** di bawah kolom *Key store path*.
+4. Isi formulir *New Key Store* seperti contoh berikut:
+   - **Key store path**: Klik ikon folder di kanan kolom, buka dan klik folder **`keystore/`** yang sudah kamu buat di root proyek (`.../MobileDev/keystore`), lalu ketik `release.jks` di kolom **`File name:`** bagian bawah *(file `.jks` memang belum ada sebelumnya karena baru akan dibuat saat klik **OK**)*. Cara cepat lainnya: ketik langsung path lengkapnya di kolom *Key store path* (misalnya `.../MobileDev/keystore/release.jks`). **Jangan membuat file `.jks` kosong secara manual** sebelum dialog ini (jika muncul error `Failed to load keystore: Tag number over 30 is not supported`, hapus file `.jks` kosong yang telanjur ada lalu klik **OK** lagi).
+   - **Password** & **Confirm** (bagian atas, untuk file Keystore): isi `luminawalls123` pada kedua kolom.
+   - **Alias**: isi `luminawalls` (nama identitas kunci di dalam file `.jks`).
+   - **Password** & **Confirm** (bagian Key, di bawah Alias): samakan menjadi `luminawalls123` agar tidak lupa.
+   - **Validity (years)**: biarkan `25` (masa berlaku sertifikat, minimal 25 tahun untuk syarat rilis Android).
+5. Pada bagian **Certificate** (identitas pembuat aplikasi yang tertanam di APK), isi minimal **First and Last Name** (kolom lain opsional, namun disarankan diisi lengkap jika ingin terlihat rapi seperti contoh di tabel):
 
-### 6.3 Opsi Alternatif: Buat Keystore via Terminal (`keytool`)
-Jika kamu lebih suka membuat Keystore lewat Terminal dan menyambungkannya ke `app/build.gradle.kts`:
+   | Kolom Certificate | Arti / Keterangan | Contoh Pengisian |
+   | :--- | :--- | :--- |
+   | **First and Last Name** | Nama lengkap pembuat aplikasi (wajib diisi) | `Dimas Dwi` *(isi nama kamu)* |
+   | **Organizational Unit** | Nama divisi atau tim (opsional) | `Mobile Dev` |
+   | **Organization** | Nama organisasi, komunitas, atau kampus (opsional) | `GDGoC Widyatama` |
+   | **City or Locality** | Nama kota (opsional) | `Bandung` |
+   | **State or Province** | Nama provinsi (opsional) | `Jawa Barat` |
+   | **Country Code (XX)** | Kode negara 2 huruf (opsional) | `ID` |
 
-1. Buat file Keystore (simpan di luar folder proyek atau tambahkan `*.jks` ke `.gitignore`):
-   ```bash
-   keytool -genkey -v -keystore ~/luminawalls-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias luminawalls
-   ```
-2. Tambahkan blok `signingConfigs` di atas `buildTypes` pada `app/build.gradle.kts`, lalu pasang `signingConfig = signingConfigs.getByName("release")` di dalam `release { ... }`:
-   ```kotlin
-   signingConfigs {
-       create("release") {
-           storeFile = file("/path/ke/luminawalls-release.jks")
-           storePassword = "password-kamu"
-           keyAlias = "luminawalls"
-           keyPassword = "password-kamu"
-       }
-   }
+6. Klik **OK** untuk membuat dan menyimpan file Keystore.
+7. Kamu akan kembali ke jendela awal dengan kolom **Key store path**, **Key store password**, **Key alias**, dan **Key password** sudah terisi otomatis. Centang **Remember passwords** agar tidak perlu mengetik ulang di build berikutnya, lalu klik **Next**.
+8. Di jendela terakhir sebelum build dimulai:
+   - **Destination Folder**: biarkan default (`.../MobileDev/app`), nantinya APK hasil build otomatis masuk ke subfolder `release/app-release.apk`.
+   - **Build Variants**: klik hingga tersorot pada **`release`** *(jangan pilih `debug` agar optimasi R8 aktif)*. Begitu **`release`** dipilih, kolom **Selected App ID** di bawah **Selected Key** akan terisi otomatis.
+   - Klik **Create** untuk memulai proses build APK rilis.
+9. Setelah build selesai, klik tautan **locate** pada notifikasi di pojok kanan bawah Android Studio untuk membuka folder `app/release/` yang berisi `app-release.apk`.
 
-   buildTypes {
-       release {
-           isMinifyEnabled = true
-           isShrinkResources = true
-           signingConfig = signingConfigs.getByName("release")
-           proguardFiles(
-               getDefaultProguardFile("proguard-android-optimize.txt"),
-               "proguard-rules.pro"
-           )
-       }
-   }
-   ```
-3. Jalankan build rilis lewat Terminal:
-   ```bash
-   ./gradlew assembleRelease
-   ```
-   Hasilnya berada di `app/build/outputs/apk/release/app-release.apk` dan sudah siap di-install langsung ke HP fisik.
+</details>
 
-> **Penting:** Jangan pernah meng-upload file `.jks` atau password Keystore ke repositori GitHub publik.
-
----
-
-## Uji Coba di HP Fisik
-
-1. Install berkas `app-release.apk` (atau jalankan lewat tombol **Run 'app'** dengan USB Debugging aktif).
-2. **Cek Home Screen**: Pastikan katalog wallpaper online dari server Cloudflare Worker muncul dan proses scroll tetap lancar.
-3. **Cek Ukuran APK**: Bandingkan ukuran `app-debug.apk` (puluhan MB) dengan `app-release.apk` (sekitar beberapa MB saja berkat R8).
-4. **Cek Fitur Ganti Wallpaper**:
-   - Ketuk salah satu wallpaper untuk masuk ke `PreviewScreen`.
-   - Ketuk tombol **Terapkan Wallpaper**, pilih **Layar Utama** (atau **Layar Kunci**).
-   - Tunggu indikator loading selesai, lalu cek layar HP kamu: wallpaper sekarang benar-benar berubah.
+> **Penting:** Jangan pernah meng-upload file `.jks` ke repositori GitHub publik.
 
 ---
 
